@@ -115,7 +115,7 @@ export function LeadTable({ refreshTrigger }: Props) {
   );
 }
 
-function Th({ children }: { children: React.ReactNode }) {
+function Th({ children }: { children?: React.ReactNode }) {
   return (
     <th className="text-left px-3 py-2 text-xs text-slate-500 font-medium">
       {children}
