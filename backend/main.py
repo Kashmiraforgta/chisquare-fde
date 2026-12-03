@@ -1,14 +1,15 @@
 """FastAPI application entry point."""
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.api import ingest, leads, settings as settings_router
-from backend.core.config import settings
+from backend.api import ingest, leads
+from backend.api import settings as settings_router
 
 app = FastAPI(
     title="Lead Intake & Triage Pipeline",
-    description="B2B lead ingestion, extraction, enrichment and triage.",
+    description="B2B lead ingestion, LLM extraction, enrichment and triage.",
     version="1.0.0",
 )
 
@@ -35,20 +36,18 @@ async def health():
     return {"status": "healthy"}
 
 
-@app.exception_handler(422)
-async def validation_exception_handler(request: Request, exc):
-    from fastapi.exceptions import RequestValidationError
-    if isinstance(exc, RequestValidationError):
-        errors = exc.errors()
-        # Check if raw_text is the issue
-        for err in errors:
-            if "raw_text" in str(err.get("loc", "")):
-                return JSONResponse(
-                    status_code=400,
-                    content={
-                        "error": "raw_text is required and must be a non-empty string",
-                        "detail": errors,
-                    },
-                )
-        return JSONResponse(status_code=422, content={"detail": errors})
-    return JSONResponse(status_code=422, content={"detail": str(exc)})
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    # Return 400 (not 422) with a plain message when raw_text is the culprit
+    for err in errors:
+        loc = str(err.get("loc", ""))
+        if "raw_text" in loc:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "raw_text is required and must be a non-empty string",
+                    "detail": errors,
+                },
+            )
+    return JSONResponse(status_code=422, content={"detail": errors})

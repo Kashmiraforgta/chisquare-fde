@@ -3,8 +3,9 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from backend.core.models import ExtractedLead, EnrichmentResult, LeadResponse, LeadStatus
-from backend.services import llm, enrichment, triage, database, webhook
+from backend.core.models import EnrichmentResult, ExtractedLead, LeadResponse, LeadStatus
+from backend.core.utils import db_row_to_response
+from backend.services import database, enrichment, llm, triage, webhook
 
 logger = logging.getLogger(__name__)
 
@@ -17,14 +18,14 @@ async def run_pipeline(
 ) -> LeadResponse:
     raw_text = raw_text.strip()
 
-    # Deduplication: return existing lead if same raw_text already processed
+    # Deduplication — return existing lead for identical raw_text
     if check_duplicate:
         existing_id = await database.find_duplicate(raw_text)
         if existing_id:
             existing = await database.get_lead(existing_id)
             if existing:
-                logger.info("Duplicate detected, returning existing lead %s", existing_id)
-                return _db_row_to_response(existing)
+                logger.info("Duplicate detected, returning lead %s", existing_id)
+                return db_row_to_response(existing)
 
     # 1. LLM extraction
     extracted: ExtractedLead = await llm.extract_lead(raw_text)
@@ -57,37 +58,8 @@ async def run_pipeline(
         routing_reason=routing_reason,
     )
 
-    # 5. Outbound webhook for auto-qualified leads
+    # 5. Fire outbound webhook for auto-qualified leads
     if status == LeadStatus.AUTO_QUALIFIED:
         await webhook.deliver_webhook(lead_id, response.model_dump())
 
     return response
-
-
-def _db_row_to_response(row: dict) -> LeadResponse:
-    from backend.core.models import ExtractedLead, EnrichmentResult, IntentType, UrgencyType
-    return LeadResponse(
-        lead_id=row["id"],
-        status=LeadStatus(row["status"]),
-        extracted=ExtractedLead(
-            contact_name=row.get("contact_name"),
-            email=row.get("email"),
-            company_name=row.get("company_name"),
-            company_domain=row.get("company_domain"),
-            intent=IntentType(row.get("intent", "UNKNOWN")),
-            urgency=UrgencyType(row.get("urgency", "LOW")),
-            budget=row.get("budget"),
-            summary=row.get("summary", ""),
-            confidence_score=row.get("confidence_score", 0.0),
-            missing_fields=row.get("missing_fields", []),
-        ),
-        enrichment=EnrichmentResult(
-            domain_valid=row.get("domain_valid", False),
-            is_free_email=row.get("is_free_email", False),
-            website_live=row.get("website_live", False),
-            website_status_code=row.get("website_status_code"),
-            website_title=row.get("website_title"),
-            enrichment_errors=row.get("enrichment_errors", []),
-        ),
-        routing_reason=row.get("routing_reason", ""),
-    )

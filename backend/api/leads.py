@@ -8,8 +8,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from backend.core.models import LeadStatus, ReviewAction
+from backend.core.utils import db_row_to_response
 from backend.services import database, webhook
-from backend.core.pipeline import _db_row_to_response
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -19,6 +19,29 @@ router = APIRouter()
 async def list_leads(status: str = "ALL"):
     leads = await database.list_leads(status_filter=status)
     return {"leads": leads, "count": len(leads)}
+
+
+@router.get("/api/leads/export/csv")
+async def export_csv(status: str = "ALL"):
+    """Must be declared BEFORE /api/leads/{lead_id} to avoid route shadowing."""
+    leads = await database.list_leads(status_filter=status)
+
+    output = io.StringIO()
+    if leads:
+        fieldnames = list(leads[0].keys())
+        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(leads)
+    else:
+        output.write("No leads found\n")
+
+    output.seek(0)
+    filename = f"leads_{status.lower()}.csv"
+    return StreamingResponse(
+        io.BytesIO(output.getvalue().encode()),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/api/leads/{lead_id}")
@@ -61,7 +84,7 @@ async def review_lead(lead_id: str, action: ReviewAction):
     if new_status == LeadStatus.APPROVED:
         updated = await database.get_lead(lead_id)
         if updated:
-            payload = _db_row_to_response(updated).model_dump()
+            payload = db_row_to_response(updated).model_dump()
             await webhook.deliver_webhook(lead_id, payload)
 
     updated = await database.get_lead(lead_id)
@@ -81,28 +104,6 @@ async def retry_webhook(lead_id: str):
             detail="Webhook retry only available for AUTO_QUALIFIED or APPROVED leads",
         )
 
-    payload = _db_row_to_response(lead).model_dump()
+    payload = db_row_to_response(lead).model_dump()
     success, response_text = await webhook.deliver_webhook(lead_id, payload)
     return {"success": success, "response": response_text}
-
-
-@router.get("/api/leads/export/csv")
-async def export_csv(status: str = "ALL"):
-    leads = await database.list_leads(status_filter=status)
-
-    output = io.StringIO()
-    if leads:
-        fieldnames = list(leads[0].keys())
-        writer = csv.DictWriter(output, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(leads)
-    else:
-        output.write("No leads found\n")
-
-    output.seek(0)
-    filename = f"leads_{status.lower()}.csv"
-    return StreamingResponse(
-        io.BytesIO(output.getvalue().encode()),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )

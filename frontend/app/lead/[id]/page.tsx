@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import clsx from "clsx";
 import { api } from "@/lib/api";
@@ -10,7 +10,6 @@ import { ConfidenceBar } from "@/components/ConfidenceBar";
 
 export default function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const [lead, setLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -19,7 +18,7 @@ export default function LeadDetailPage() {
   const [retrying, setRetrying] = useState(false);
   const [retryMsg, setRetryMsg] = useState<string | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       const l = await api.getLead(id);
       setLead(l);
@@ -38,9 +37,9 @@ export default function LeadDetailPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [id]);
 
-  useEffect(() => { load(); }, [id]);
+  useEffect(() => { load(); }, [load]);
 
   async function handleAction(action: "approve" | "reject") {
     if (!lead) return;

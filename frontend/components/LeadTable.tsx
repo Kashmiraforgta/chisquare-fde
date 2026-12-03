@@ -39,7 +39,7 @@ export function LeadTable({ refreshTrigger }: Props) {
 
   useEffect(() => { load(); }, [load, refreshTrigger]);
 
-  const exportUrl = api.exportCsv(filter);
+  const exportUrl = api.exportCsvUrl(filter);
 
   return (
     <div className="space-y-3">

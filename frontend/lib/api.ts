@@ -1,41 +1,45 @@
 import type { Lead, LeadResponse, CsvBatchResult, ExtractedLead } from "./types";
 
+// On Vercel both frontend and backend share the same origin.
+// In local dev set NEXT_PUBLIC_API_URL=http://localhost:8000
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== "undefined" ? "" : "http://localhost:8000");
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
 
 async function apiFetch(path: string, options?: RequestInit) {
   const url = `${API_BASE}${path}`;
+  const isFormData = options?.body instanceof FormData;
   const res = await fetch(url, {
     ...options,
     headers: {
-      ...(options?.body && !(options.body instanceof FormData)
-        ? { "Content-Type": "application/json" }
-        : {}),
+      ...(!isFormData ? { "Content-Type": "application/json" } : {}),
       ...options?.headers,
     },
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || err.error || `HTTP ${res.status}`);
+    throw new Error(
+      typeof err.detail === "string"
+        ? err.detail
+        : err.error ?? `HTTP ${res.status}`
+    );
   }
   return res.json();
 }
 
 export const api = {
-  // Ingest
-  ingestWebhook(raw_text: string, source: string): Promise<LeadResponse> {
-    return apiFetch("/api/ingest", {
-      method: "POST",
-      body: JSON.stringify({ raw_text, source }),
-    });
-  },
-
+  // ── Ingest ──────────────────────────────────────────────────────────────
   ingestForm(raw_text: string, source: string): Promise<LeadResponse> {
     const form = new FormData();
     form.append("raw_text", raw_text);
     form.append("source", source);
     return apiFetch("/api/ingest/form", { method: "POST", body: form });
+  },
+
+  ingestWebhook(raw_text: string, source: string): Promise<LeadResponse> {
+    return apiFetch("/api/ingest", {
+      method: "POST",
+      body: JSON.stringify({ raw_text, source }),
+    });
   },
 
   ingestCsv(file: File): Promise<CsvBatchResult> {
@@ -44,7 +48,7 @@ export const api = {
     return apiFetch("/api/ingest/csv", { method: "POST", body: form });
   },
 
-  // Leads
+  // ── Leads ────────────────────────────────────────────────────────────────
   listLeads(status?: string): Promise<{ leads: Lead[]; count: number }> {
     const qs = status && status !== "ALL" ? `?status=${status}` : "";
     return apiFetch(`/api/leads${qs}`);
@@ -61,7 +65,7 @@ export const api = {
   ): Promise<Lead> {
     return apiFetch(`/api/leads/${id}/review`, {
       method: "POST",
-      body: JSON.stringify({ action, extracted }),
+      body: JSON.stringify({ action, extracted: extracted ?? null }),
     });
   },
 
@@ -69,17 +73,19 @@ export const api = {
     return apiFetch(`/api/leads/${id}/retry-webhook`, { method: "POST" });
   },
 
-  exportCsv(status?: string): string {
+  exportCsvUrl(status?: string): string {
     const qs = status && status !== "ALL" ? `?status=${status}` : "";
     return `${API_BASE}/api/leads/export/csv${qs}`;
   },
 
-  // Settings
+  // ── Settings ─────────────────────────────────────────────────────────────
   getWebhookUrl(): Promise<{ outbound_webhook_url: string }> {
     return apiFetch("/api/settings/webhook");
   },
 
-  setWebhookUrl(url: string): Promise<{ outbound_webhook_url: string; updated: boolean }> {
+  setWebhookUrl(
+    url: string
+  ): Promise<{ outbound_webhook_url: string; updated: boolean }> {
     return apiFetch("/api/settings/webhook", {
       method: "POST",
       body: JSON.stringify({ outbound_webhook_url: url }),
