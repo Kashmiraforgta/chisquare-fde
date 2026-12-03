@@ -1,0 +1,56 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --base-900: #0D0D0F;
+  --base-800: #141418;
+  --base-700: #1C1C23;
+  --base-600: #2A2A35;
+  --base-500: #3A3A48;
+  --base-400: #52525F;
+  --indigo: #5B5FEF;
+  --amber: #F5A623;
+  --emerald: #34D399;
+  --rose: #F87171;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--base-900);
+  color: #F1F5F9;
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--base-900);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--base-800); }
+::-webkit-scrollbar-thumb { background: var(--base-500); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--base-400); }
+
+/* Focus ring */
+:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+/* Transition defaults */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
