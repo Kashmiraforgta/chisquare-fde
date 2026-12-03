@@ -4,8 +4,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.api import ingest, leads
-from backend.api import settings as settings_router
+from api import ingest, leads
+from api import settings as settings_router
 
 app = FastAPI(
     title="Lead Intake & Triage Pipeline",
@@ -39,7 +39,6 @@ async def health():
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     errors = exc.errors()
-    # Return 400 (not 422) with a plain message when raw_text is the culprit
     for err in errors:
         loc = str(err.get("loc", ""))
         if "raw_text" in loc:

@@ -1,7 +1,7 @@
 """Settings routes: webhook URL configuration."""
 from fastapi import APIRouter
-from backend.core.models import WebhookSettings
-from backend.services.database import get_webhook_url, set_webhook_url
+from core.models import WebhookSettings
+from services.database import get_webhook_url, set_webhook_url
 
 router = APIRouter()
 

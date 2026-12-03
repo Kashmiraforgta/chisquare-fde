@@ -1,17 +1,16 @@
-"""Outbound webhook delivery with retry logging."""
+"""Outbound webhook delivery."""
 from __future__ import annotations
 import logging
 from typing import Optional
 
 import httpx
 
-from backend.services.database import get_webhook_url, update_webhook_status
+from services.database import get_webhook_url, update_webhook_status
 
 logger = logging.getLogger(__name__)
 
 
 async def deliver_webhook(lead_id: str, payload: dict) -> tuple[bool, str]:
-    """POST payload to configured webhook URL. Returns (success, response_text)."""
     url = await get_webhook_url()
     if not url or not url.strip():
         msg = "No outbound webhook URL configured"
@@ -25,7 +24,7 @@ async def deliver_webhook(lead_id: str, payload: dict) -> tuple[bool, str]:
             response_text = f"{resp.status_code}: {resp.text[:200]}"
             await update_webhook_status(lead_id, success, response_text)
             if not success:
-                logger.warning("Webhook delivery failed for lead %s: %s", lead_id, response_text)
+                logger.warning("Webhook failed for lead %s: %s", lead_id, response_text)
             return success, response_text
     except Exception as exc:
         msg = f"Webhook error: {str(exc)[:200]}"

@@ -1,11 +1,11 @@
-"""LLM extraction via Google Gemini with strict Pydantic validation and retry."""
+"""LLM extraction via Google Gemini with retry and fallback."""
 from __future__ import annotations
 import json
 import logging
 import re
 from typing import Optional
 
-from backend.core.models import ExtractedLead, IntentType, UrgencyType
+from core.models import ExtractedLead, IntentType, UrgencyType
 
 logger = logging.getLogger(__name__)
 
@@ -34,15 +34,13 @@ Rules:
 
 
 def _get_model():
-    """Lazy initialisation — avoids import-time crash when API key not set."""
     import google.generativeai as genai
-    from backend.core.config import settings
+    from core.config import settings
     genai.configure(api_key=settings.gemini_api_key)
     return genai.GenerativeModel("gemini-1.5-flash")
 
 
 def _parse_llm_json(text: str) -> Optional[dict]:
-    """Extract JSON from LLM output, stripping any markdown fences."""
     text = text.strip()
     text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
     text = re.sub(r"\s*```$", "", text, flags=re.IGNORECASE)
@@ -67,20 +65,17 @@ def _build_missing_fields(data: dict) -> list[str]:
 async def extract_lead(raw_text: str, max_retries: int = 2) -> ExtractedLead:
     model = _get_model()
     prompt = f"{SYSTEM_PROMPT}\n\nRaw message:\n{raw_text}"
-
     last_error: Optional[str] = None
+
     for attempt in range(max_retries + 1):
         try:
             response = model.generate_content(prompt)
-            raw_output = response.text
-            parsed = _parse_llm_json(raw_output)
-
+            parsed = _parse_llm_json(response.text)
             if parsed is None:
-                last_error = f"Could not parse JSON: {raw_output[:200]}"
+                last_error = f"Could not parse JSON: {response.text[:200]}"
                 logger.warning("Attempt %d: %s", attempt + 1, last_error)
                 continue
 
-            # Normalise enums defensively
             intent = str(parsed.get("intent", "UNKNOWN")).upper()
             urgency = str(parsed.get("urgency", "LOW")).upper()
             if intent not in [e.value for e in IntentType]:
@@ -90,7 +85,6 @@ async def extract_lead(raw_text: str, max_retries: int = 2) -> ExtractedLead:
             parsed["intent"] = intent
             parsed["urgency"] = urgency
 
-            # Clamp confidence
             try:
                 score = float(parsed.get("confidence_score", 0.0))
                 parsed["confidence_score"] = max(0.0, min(1.0, score))
@@ -99,14 +93,12 @@ async def extract_lead(raw_text: str, max_retries: int = 2) -> ExtractedLead:
 
             parsed["missing_fields"] = _build_missing_fields(parsed)
             parsed.setdefault("summary", "")
-
             return ExtractedLead(**parsed)
 
         except Exception as exc:
             last_error = str(exc)
             logger.warning("LLM attempt %d failed: %s", attempt + 1, exc)
 
-    # Safe fallback — routes lead to NEEDS_REVIEW without dropping it
     logger.error("All LLM attempts exhausted. Last error: %s", last_error)
     return ExtractedLead(
         summary="LLM extraction failed; manual review required.",

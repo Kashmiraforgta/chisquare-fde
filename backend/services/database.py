@@ -7,8 +7,8 @@ import uuid
 
 from supabase import create_client, Client
 
-from backend.core.config import settings
-from backend.core.models import ExtractedLead, EnrichmentResult, LeadStatus
+from core.config import settings
+from core.models import ExtractedLead, EnrichmentResult, LeadStatus
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,6 @@ async def save_lead(
 ) -> str:
     lead_id = str(uuid.uuid4())
     db = get_client()
-
     record = {
         "id": lead_id,
         "source": source,
@@ -66,7 +65,6 @@ async def save_lead(
         "created_at": _now_iso(),
         "updated_at": _now_iso(),
     }
-
     db.table("leads").insert(record).execute()
     return lead_id
 
@@ -93,10 +91,7 @@ async def update_lead_status(
     routing_reason: Optional[str] = None,
 ) -> None:
     db = get_client()
-    updates: dict = {
-        "status": status.value,
-        "updated_at": _now_iso(),
-    }
+    updates: dict = {"status": status.value, "updated_at": _now_iso()}
     if routing_reason:
         updates["routing_reason"] = routing_reason
     if extracted:
@@ -115,11 +110,7 @@ async def update_lead_status(
     db.table("leads").update(updates).eq("id", lead_id).execute()
 
 
-async def update_webhook_status(
-    lead_id: str,
-    delivered: bool,
-    response_text: str,
-) -> None:
+async def update_webhook_status(lead_id: str, delivered: bool, response_text: str) -> None:
     db = get_client()
     db.table("leads").update({
         "webhook_delivered": delivered,
@@ -149,15 +140,8 @@ async def set_webhook_url(url: str) -> None:
 
 
 async def find_duplicate(raw_text: str) -> Optional[str]:
-    """Return lead_id if near-duplicate exists (exact raw_text match)."""
     db = get_client()
-    res = (
-        db.table("leads")
-        .select("id")
-        .eq("raw_text", raw_text.strip())
-        .limit(1)
-        .execute()
-    )
+    res = db.table("leads").select("id").eq("raw_text", raw_text.strip()).limit(1).execute()
     if res.data:
         return res.data[0]["id"]
     return None

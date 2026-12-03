@@ -1,7 +1,7 @@
-"""Shared helpers that don't belong to a single service layer."""
+"""Shared helpers."""
 from __future__ import annotations
 
-from backend.core.models import (
+from core.models import (
     ExtractedLead,
     EnrichmentResult,
     IntentType,

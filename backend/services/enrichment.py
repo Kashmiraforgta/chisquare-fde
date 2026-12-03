@@ -1,4 +1,4 @@
-"""Live domain / email / website enrichment — no mocking."""
+"""Live domain / email / website enrichment."""
 from __future__ import annotations
 import logging
 import re
@@ -7,7 +7,7 @@ from typing import Optional
 import dns.resolver
 import httpx
 
-from backend.core.models import EnrichmentResult
+from core.models import EnrichmentResult
 
 logger = logging.getLogger(__name__)
 
@@ -29,9 +29,7 @@ def _extract_domain(email: Optional[str], company_domain: Optional[str]) -> Opti
     if not domain and email and "@" in email:
         domain = email.split("@")[-1].lower().strip()
     if domain:
-        # Strip protocol if someone pasted a full URL
         domain = re.sub(r"^https?://", "", domain).rstrip("/").lower()
-        # Basic sanity: must have at least one dot
         if "." not in domain:
             return None
     return domain or None
@@ -54,34 +52,24 @@ def _check_a_record(domain: str) -> bool:
 
 
 async def _fetch_website(domain: str) -> tuple[Optional[int], Optional[str], Optional[str]]:
-    """Return (status_code, page_title, error)."""
-    url = f"https://{domain}"
     if UNSAFE_URL_PATTERNS.search(domain):
         return None, None, f"Blocked unsafe domain: {domain}"
+    url = f"https://{domain}"
     try:
-        async with httpx.AsyncClient(
-            follow_redirects=True,
-            timeout=5.0,
-            headers={"User-Agent": "LeadPipelineBot/1.0"},
-        ) as client:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=5.0, headers={"User-Agent": "LeadPipelineBot/1.0"}) as client:
             resp = await client.get(url)
-            status = resp.status_code
             title: Optional[str] = None
-            # Extract <title>
             match = re.search(r"<title[^>]*>([^<]{1,200})</title>", resp.text, re.IGNORECASE)
             if match:
                 title = match.group(1).strip()
-            return status, title, None
+            return resp.status_code, title, None
     except httpx.TimeoutException:
         return None, None, f"Website {domain} timed out after 5s"
     except Exception as exc:
         return None, None, f"Website fetch error for {domain}: {str(exc)[:100]}"
 
 
-async def enrich_lead(
-    email: Optional[str],
-    company_domain: Optional[str],
-) -> EnrichmentResult:
+async def enrich_lead(email: Optional[str], company_domain: Optional[str]) -> EnrichmentResult:
     result = EnrichmentResult()
     domain = _extract_domain(email, company_domain)
 
@@ -89,10 +77,7 @@ async def enrich_lead(
         result.enrichment_errors.append("No domain available to enrich")
         return result
 
-    # 1. Free email check
     result.is_free_email = domain in FREE_EMAIL_DOMAINS
-
-    # 2. DNS/MX validation
     has_mx = _check_mx(domain)
     has_a = _check_a_record(domain)
     result.domain_valid = has_mx or has_a
@@ -100,7 +85,6 @@ async def enrich_lead(
     if not result.domain_valid:
         result.enrichment_errors.append(f"No valid DNS records found for {domain}")
 
-    # 3. Live website check
     status_code, title, error = await _fetch_website(domain)
     if error:
         result.enrichment_errors.append(error)

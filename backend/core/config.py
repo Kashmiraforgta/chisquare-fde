@@ -16,5 +16,4 @@ def get_settings() -> Settings:
     return Settings()
 
 
-# Module-level alias kept for backwards compat with existing imports
 settings = get_settings()

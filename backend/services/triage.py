@@ -1,13 +1,10 @@
-"""Deterministic triage routing — no LLM involvement in final status."""
+"""Deterministic triage routing."""
 from __future__ import annotations
 
-from backend.core.models import ExtractedLead, EnrichmentResult, IntentType, LeadStatus
+from core.models import ExtractedLead, EnrichmentResult, IntentType, LeadStatus
 
 
 def route_lead(extracted: ExtractedLead, enrichment: EnrichmentResult) -> tuple[LeadStatus, str]:
-    """Return (status, routing_reason) based purely on deterministic rules."""
-
-    # --- REJECTED ---
     if extracted.intent == IntentType.SPAM:
         return LeadStatus.REJECTED, "Intent classified as SPAM."
 
@@ -19,7 +16,6 @@ def route_lead(extracted: ExtractedLead, enrichment: EnrichmentResult) -> tuple[
     if not has_contact and not has_company_signal and not is_business_intent:
         return LeadStatus.REJECTED, "No actionable business request detected."
 
-    # --- AUTO_QUALIFIED ---
     has_valid_business_email = (
         extracted.email is not None
         and not enrichment.is_free_email
@@ -27,18 +23,12 @@ def route_lead(extracted: ExtractedLead, enrichment: EnrichmentResult) -> tuple[
     )
     has_live_website = enrichment.website_live
 
-    if (
-        is_business_intent
-        and high_confidence
-        and has_contact
-        and (has_valid_business_email or has_live_website)
-    ):
+    if is_business_intent and high_confidence and has_contact and (has_valid_business_email or has_live_website):
         return LeadStatus.AUTO_QUALIFIED, (
             f"Intent={extracted.intent.value}, confidence={extracted.confidence_score:.2f}, "
             f"contact present, business domain verified."
         )
 
-    # --- NEEDS_REVIEW (all remaining) ---
     reasons = []
     if not is_business_intent:
         reasons.append(f"intent={extracted.intent.value}")

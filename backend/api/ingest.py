@@ -9,14 +9,13 @@ from typing import Optional
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
-from backend.core.models import IngestRequest
-from backend.core.pipeline import run_pipeline
+from core.models import IngestRequest
+from core.pipeline import run_pipeline
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 VALID_SOURCES = {"email", "form", "dm", "transcript", "webhook", "csv"}
-# Semaphore: max 3 concurrent LLM+enrichment calls for CSV batch
 _csv_semaphore = asyncio.Semaphore(3)
 
 
@@ -56,7 +55,7 @@ async def ingest_csv(file: UploadFile = File(...)):
 
     contents = await file.read()
     try:
-        text = contents.decode("utf-8-sig")  # handle BOM
+        text = contents.decode("utf-8-sig")
     except UnicodeDecodeError:
         text = contents.decode("latin-1")
 
@@ -75,19 +74,12 @@ async def ingest_csv(file: UploadFile = File(...)):
     if not rows:
         raise HTTPException(status_code=400, detail="CSV file is empty")
 
-    results = []
-
     async def process_row(idx: int, row: dict):
         raw = row.get("raw_text", "").strip()
         source = row.get("source", "csv").strip() or "csv"
         ext_id = row.get("external_id", "").strip() or None
         if not raw:
-            return {
-                "row": idx + 1,
-                "status": "error",
-                "error": "raw_text is empty",
-                "external_id": ext_id,
-            }
+            return {"row": idx + 1, "status": "error", "error": "raw_text is empty", "external_id": ext_id}
         async with _csv_semaphore:
             try:
                 res = await run_pipeline(raw_text=raw, source=source, external_id=ext_id)
@@ -100,12 +92,7 @@ async def ingest_csv(file: UploadFile = File(...)):
                 }
             except Exception as exc:
                 logger.warning("CSV row %d failed: %s", idx + 1, exc)
-                return {
-                    "row": idx + 1,
-                    "status": "error",
-                    "error": str(exc)[:200],
-                    "external_id": ext_id,
-                }
+                return {"row": idx + 1, "status": "error", "error": str(exc)[:200], "external_id": ext_id}
 
     tasks = [process_row(i, row) for i, row in enumerate(rows)]
     results = await asyncio.gather(*tasks)
@@ -113,9 +100,4 @@ async def ingest_csv(file: UploadFile = File(...)):
     succeeded = [r for r in results if r.get("status") != "error"]
     failed = [r for r in results if r.get("status") == "error"]
 
-    return {
-        "total": len(rows),
-        "succeeded": len(succeeded),
-        "failed": len(failed),
-        "results": list(results),
-    }
+    return {"total": len(rows), "succeeded": len(succeeded), "failed": len(failed), "results": list(results)}
